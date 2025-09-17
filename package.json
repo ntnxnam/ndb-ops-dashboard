@@ -1,0 +1,30 @@
+{
+  "name": "three-tier-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Cloud-native three-tier dashboard with React, Express, Prisma/Postgres, JIRA integration",
+  "main": "index.js",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:db": "docker compose up -d db",
+    "dev:api": "npm --prefix apps/api run dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev": "npm run dev:db && sleep 2 && npm run dev:api & npm run dev:web",
+    "build": "npm --prefix apps/api run build && npm --prefix apps/web run build",
+    "start": "docker compose up"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ntnxnam/ndb-ops-dashboard.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ntnxnam/ndb-ops-dashboard/issues"
+  },
+  "homepage": "https://github.com/ntnxnam/ndb-ops-dashboard#readme"
+}
