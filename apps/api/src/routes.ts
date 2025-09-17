@@ -109,3 +109,99 @@ router.get('/dashboard/summary', requireAuth, async (req: Request, res: Response
 
 export default router;
 
+// Dashboard Config routes
+router.get('/config', requireAuth, async (req: Request, res: Response) => {
+  const { userId } = (req as any).user as { userId: string };
+  const config = await prisma.dashboardConfig.findUnique({
+    where: { userId },
+    include: { customFields: { orderBy: { position: 'asc' } }, kpis: { orderBy: { position: 'asc' } } },
+  });
+  if (!config) return res.json(null);
+  res.json(config);
+});
+
+router.put('/config', requireAuth, async (req: Request, res: Response) => {
+  const { userId } = (req as any).user as { userId: string };
+  const body = req.body as {
+    baseFilter?: { type: 'ID' | 'NAME'; value: string } | null;
+    customFields?: string[];
+  };
+  const base = body.baseFilter;
+  const customFields = body.customFields ?? [];
+
+  const upserted = await prisma.$transaction(async (tx) => {
+    const cfg = await tx.dashboardConfig.upsert({
+      where: { userId },
+      create: {
+        userId,
+        baseFilterType: base?.type as any ?? null,
+        baseFilterValue: base?.value ?? null,
+      },
+      update: {
+        baseFilterType: base?.type as any ?? null,
+        baseFilterValue: base?.value ?? null,
+      },
+    });
+    await tx.customFieldConfig.deleteMany({ where: { configId: cfg.id } });
+    if (customFields.length > 0) {
+      await tx.customFieldConfig.createMany({
+        data: customFields.map((name, idx) => ({ configId: cfg.id, name, position: idx })),
+      });
+    }
+    return tx.dashboardConfig.findUnique({
+      where: { id: cfg.id },
+      include: { customFields: { orderBy: { position: 'asc' } }, kpis: { orderBy: { position: 'asc' } } },
+    });
+  });
+  res.json(upserted);
+});
+
+router.post('/config/kpis', requireAuth, async (req: Request, res: Response) => {
+  const { userId } = (req as any).user as { userId: string };
+  const body = req.body as {
+    label: string;
+    filter?: { type: 'ID' | 'NAME'; value: string } | null;
+    kpiType?: 'COUNT' | 'TREND';
+  };
+  if (!body.label) return res.status(400).json({ error: 'label required' });
+  const cfg = await prisma.dashboardConfig.upsert({
+    where: { userId },
+    create: { userId },
+    update: {},
+  });
+  const maxPos = await prisma.dashboardKPI.aggregate({ _max: { position: true }, where: { configId: cfg.id } });
+  const position = (maxPos._max.position ?? -1) + 1;
+  const kpi = await prisma.dashboardKPI.create({
+    data: {
+      configId: cfg.id,
+      label: body.label,
+      filterType: body.filter?.type as any ?? null,
+      filterValue: body.filter?.value ?? null,
+      kpiType: (body.kpiType as any) ?? 'COUNT',
+      position,
+    },
+  });
+  res.json(kpi);
+});
+
+router.put('/config/kpis/:id', requireAuth, async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const body = req.body as Partial<{ label: string; filter: { type: 'ID' | 'NAME'; value: string } | null; kpiType: 'COUNT' | 'TREND'; position: number }>;
+  const updateData: any = {};
+  if (typeof body.label === 'string') updateData.label = body.label;
+  if (body.filter !== undefined) {
+    updateData.filterType = body.filter?.type ?? null;
+    updateData.filterValue = body.filter?.value ?? null;
+  }
+  if (typeof body.kpiType === 'string') updateData.kpiType = body.kpiType;
+  if (typeof (body as any).position === 'number') updateData.position = (body as any).position;
+  const updated = await prisma.dashboardKPI.update({ where: { id }, data: updateData });
+  res.json(updated);
+});
+
+router.delete('/config/kpis/:id', requireAuth, async (req: Request, res: Response) => {
+  const { id } = req.params;
+  await prisma.dashboardKPI.delete({ where: { id } });
+  res.json({ ok: true });
+});
+

@@ -1,0 +1,42 @@
+version: "3.9"
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: dashboard-db
+    environment:
+      POSTGRES_USER: dashboard
+      POSTGRES_PASSWORD: dashboard
+      POSTGRES_DB: dashboard
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+  api:
+    build: ./apps/api
+    container_name: dashboard-api
+    environment:
+      DATABASE_URL: postgresql://dashboard:dashboard@db:5432/dashboard?schema=public
+      PORT: 4000
+      NODE_ENV: development
+      JWT_SECRET: devsecret
+      ALLOW_ORIGIN: http://localhost:5173
+      SUPER_ADMIN_EMAILS: ""
+    depends_on:
+      - db
+    ports:
+      - "4000:4000"
+
+  web:
+    build: ./apps/web
+    container_name: dashboard-web
+    environment:
+      VITE_API_URL: http://localhost:4000
+    depends_on:
+      - api
+    ports:
+      - "5173:5173"
+
+volumes:
+  db_data:
+

@@ -1,40 +1,34 @@
-import { Agent } from 'undici';
-import { ProxyAgent } from 'undici-proxy-agent';
+import axios from 'axios';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 
-function getAgent(): Agent | undefined {
+function getAgent(): any | undefined {
   const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-  if (proxy) {
-    return new ProxyAgent(proxy);
-  }
+  if (proxy) return new HttpsProxyAgent(proxy);
   return undefined;
 }
 
 export async function fetchJiraSummary(baseUrl: string, apiToken: string) {
   const agent = getAgent();
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${apiToken}`,
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  };
+  const client = axios.create({
+    baseURL: baseUrl,
+    headers: {
+      Authorization: `Bearer ${apiToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    httpAgent: agent as any,
+    httpsAgent: agent as any,
+  });
 
-  const meResp = await fetch(new URL('/rest/api/3/myself', baseUrl), { dispatcher: agent as any, headers });
-  if (!meResp.ok) throw new Error(`JIRA auth failed: ${meResp.status}`);
-  const me = await meResp.json();
+  const meResp = await client.get('/rest/api/3/myself');
+  const me = meResp.data;
 
   const jql = 'updated >= -7d';
-  const searchUrl = new URL('/rest/api/3/search', baseUrl);
-  searchUrl.searchParams.set('jql', jql);
-  searchUrl.searchParams.set('maxResults', '0');
-  const searchResp = await fetch(searchUrl, { dispatcher: agent as any, headers });
-  if (!searchResp.ok) throw new Error(`JIRA search failed: ${searchResp.status}`);
-  const search = await searchResp.json();
+  const searchResp = await client.get('/rest/api/3/search', { params: { jql, maxResults: 0 } });
+  const search = searchResp.data;
 
-  const assignedUrl = new URL('/rest/api/3/search', baseUrl);
-  assignedUrl.searchParams.set('jql', 'assignee = currentUser() AND resolution = Unresolved');
-  assignedUrl.searchParams.set('maxResults', '0');
-  const assignedResp = await fetch(assignedUrl, { dispatcher: agent as any, headers });
-  if (!assignedResp.ok) throw new Error(`JIRA assigned failed: ${assignedResp.status}`);
-  const assigned = await assignedResp.json();
+  const assignedResp = await client.get('/rest/api/3/search', { params: { jql: 'assignee = currentUser() AND resolution = Unresolved', maxResults: 0 } });
+  const assigned = assignedResp.data;
 
   return {
     user: { accountId: me.accountId, displayName: me.displayName },
